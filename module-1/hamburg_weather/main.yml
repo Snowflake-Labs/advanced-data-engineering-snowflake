@@ -1,8 +1,15 @@
-name: Deploy Templatized Data Environment
+name: Deploy Hamburg Weather Pipeline
 
+# Copy this file to .github/workflows/main.yml in your fork to enable it.
+#
+# Pull request into staging or main: plan the change against the matching
+# environment, so reviewers see exactly what the merge will create, alter,
+# or drop.
+#
+# Push to staging or main (merging a pull request is a push): deploy the
+# change to the matching environment, then load its raw data.
 on:
   pull_request:
-    types: [closed]
     branches:
       - staging
       - main
@@ -11,57 +18,70 @@ on:
       - staging
       - main
 
+# id-token: write lets the job request a GitHub OIDC token, which Snowflake
+# exchanges for a session (workload identity federation). No password or key
+# is stored in GitHub.
+permissions:
+  id-token: write
+  contents: read
+
 jobs:
-  deploy_data_environment:
-    # Only run when PR is merged or on direct push to environment branches
-    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.merged == true)
+  pipeline:
     runs-on: ubuntu-latest
 
     env:
-      # Read connection secret
+      # The only secret you need: your Snowflake account identifier
       SNOWFLAKE_CONNECTIONS_ADVANCED_DATA_ENGINEERING_SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ACCOUNT }}
-      SNOWFLAKE_CONNECTIONS_ADVANCED_DATA_ENGINEERING_SNOWFLAKE_USER: ${{ secrets.SNOWFLAKE_USER }}
-      SNOWFLAKE_CONNECTIONS_ADVANCED_DATA_ENGINEERING_SNOWFLAKE_PASSWORD: ${{ secrets.SNOWFLAKE_PASSWORD }}
+
+    defaults:
+      run:
+        working-directory: module-1/hamburg_weather
 
     steps:
       # Checkout step is necessary to access repository files
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
-      # Determine environment based on target branch
-      - name: Set environment
-        id: set_env
+      # Pick the target environment: the branch being merged into for a pull
+      # request, or the branch that was pushed
+      - name: Set target
         run: |
-          TARGET_BRANCH="${GITHUB_BASE_REF:-${GITHUB_REF#refs/heads/}}"
-          
-          if [[ $TARGET_BRANCH == "staging" ]]; then
-            echo "DEPLOY_ENV=staging" >> $GITHUB_ENV
-            echo "Environment set to staging"
-          elif [[ $TARGET_BRANCH == "main" ]]; then
-            echo "DEPLOY_ENV=prod" >> $GITHUB_ENV
-            echo "Environment set to production"
+          BRANCH="${GITHUB_BASE_REF:-$GITHUB_REF_NAME}"
+          if [[ "$BRANCH" == "staging" ]]; then
+            echo "DCM_TARGET=STAGING" >> $GITHUB_ENV
+          elif [[ "$BRANCH" == "main" ]]; then
+            echo "DCM_TARGET=PROD" >> $GITHUB_ENV
           else
-            echo "Unexpected branch: $TARGET_BRANCH"
+            echo "Unexpected branch: $BRANCH"
             exit 1
           fi
+          echo "Target environment: $BRANCH"
 
-      # Install Snowflake CLI GitHub Action and point to config file
-      - name: Install SnowflakeCLI
-        uses: snowflakedb/snowflake-cli-action@v1.5
+      # Install Snowflake CLI, point it to config.toml, and authenticate with OIDC
+      - name: Install Snowflake CLI
+        uses: snowflakedb/snowflake-actions@v3
         with:
-          cli-version: "latest"
+          use-oidc: true
+          oidc-token-name: SNOWFLAKE_CONNECTIONS_ADVANCED_DATA_ENGINEERING_SNOWFLAKE_TOKEN
           default-config-file-path: "config.toml"
 
-      # Fetch latest changes from the repository to Snowflake
-      - name: Fetch latest changes to Snowflake
-        run: snow git fetch course_repo.public.advanced_data_engineering_snowflake
+      # Confirm the OIDC connection works before planning or deploying
+      - name: Test connection
+        run: snow connection test
 
-      # Deploy templates to the data environment -
-      - name: Deploy templates to data environment
-        run: |
-          # Export TARGET_BRANCH for use in this step
-          echo "Using branch: ${GITHUB_REF_NAME}"
-          snow git execute @advanced_data_engineering_snowflake/branches/FIX-ME/module-1/hamburg_weather/pipeline/data/ \
-          -D "env='${{  }}'" \
-          --database=COURSE_REPO \
-          --schema=PUBLIC
+      # Pull requests: preview the changes without applying them
+      - name: Plan changes
+        if: github.event_name == 'pull_request'
+        run: snow dcm plan --target "$DCM_TARGET"
+
+      # Pushes: apply the changes, tagged with the commit that triggered them
+      - name: Deploy changes
+        if: github.event_name == 'push'
+        run: snow dcm deploy --target "$DCM_TARGET" --alias "${GITHUB_SHA::7}"
+
+      # Pushes: load raw data into the environment
+      - name: Load data
+        if: github.event_name == 'push'
+        run: snow sql -f post_deploy.sql -D "env=$DCM_TARGET"

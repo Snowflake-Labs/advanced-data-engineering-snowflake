@@ -1,0 +1,24 @@
+manifest_version: 2
+type: DCM_PROJECT
+default_target: 'STAGING'
+
+# One DCM project per environment. Each target deploys the same definitions
+# with its own templating values.
+targets:
+  STAGING:
+    project_name: 'COURSE_REPO.PUBLIC.HAMBURG_PIPELINE_STAGING'
+    project_owner: TB_DATA_ENGINEER_RL
+    templating_config: 'STAGING'
+  PROD:
+    project_name: 'COURSE_REPO.PUBLIC.HAMBURG_PIPELINE_PROD'
+    project_owner: TB_DATA_ENGINEER_RL
+    templating_config: 'PROD'
+
+templating:
+  defaults:
+    weather_db: 'WEATHER_SOURCE_LLC_FROSTBYTE'
+  configurations:
+    STAGING:
+      env: 'STAGING'
+    PROD:
+      env: 'PROD'

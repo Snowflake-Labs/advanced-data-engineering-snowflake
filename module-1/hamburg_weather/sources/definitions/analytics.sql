@@ -1,4 +1,4 @@
-CREATE OR REPLACE DYNAMIC TABLE {{env}}_tasty_bytes.raw_pos.daily_sales_hamburg
+DEFINE DYNAMIC TABLE {{env}}_tasty_bytes.raw_pos.daily_sales_hamburg
 WAREHOUSE = 'COMPUTE_WH'
 TARGET_LAG = '1 minute'
 AS
