@@ -1,19 +1,28 @@
+-- Removes everything created in Advanced Data Engineering with Snowflake
+-- (Modules 1 and 2). Run as ACCOUNTADMIN.
 USE ROLE accountadmin;
-USE WAREHOUSE compute_wh;
 
-USE DATABASE tasty_bytes;
-DROP VIEW tasty_bytes.harmonized.daily_weather_v;
+-- Module 2: alert, notification integration, account telemetry settings
+-- (restores the default event table, SNOWFLAKE.TELEMETRY.EVENTS)
+ALTER ALERT IF EXISTS staging_tasty_bytes.telemetry.order_data_quality_alert SUSPEND;
+DROP NOTIFICATION INTEGRATION IF EXISTS email_notification_int;
+ALTER ACCOUNT UNSET EVENT_TABLE;
+ALTER ACCOUNT UNSET LOG_LEVEL;
 
-DROP VIEW tasty_bytes.harmonized.windspeed_hamburg;
+-- Module 1: DCM projects (dropping a project removes only its metadata and
+-- deployment history, so the environments are dropped below)
+DROP DCM PROJECT IF EXISTS course_repo.public.hamburg_pipeline_staging;
+DROP DCM PROJECT IF EXISTS course_repo.public.hamburg_pipeline_prod;
+DROP DATABASE IF EXISTS course_repo;
 
-DROP FUNCTION tasty_bytes.analytics.fahrenheit_to_celsius();
+-- Module 1: staging and production environments
+-- (includes the stream, stored procedures, dynamic table, views, functions,
+-- Streamlit app, telemetry schema, and event table)
+DROP DATABASE IF EXISTS staging_tasty_bytes;
+DROP DATABASE IF EXISTS prod_tasty_bytes;
+DROP WAREHOUSE IF EXISTS staging_build_wh;
+DROP WAREHOUSE IF EXISTS prod_build_wh;
 
-DROP FUNCTION tasty_bytes.analytics.inch_to_millimeter();
-
-DROP VIEW tasty_bytes.harmonized.weather_hamburg;
-
-DROP VIEW tasty_bytes.analytics.daily_city_metrics_v;
-
-DROP STREAM tasty_bytes.raw_pos.order_header_stream ON TABLE tasty_bytes.raw_pos.order_header;
-
-DROP PROCEDURE tasty_bytes.raw_pos.process_order_headers_stream();
+-- Module 1: GitHub Actions service user and data engineering role
+DROP USER IF EXISTS tb_data_engineer_svc;
+DROP ROLE IF EXISTS tb_data_engineer_rl;
