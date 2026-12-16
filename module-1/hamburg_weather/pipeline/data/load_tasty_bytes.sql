@@ -56,7 +56,8 @@ raw zone table build
 
 -- country table build
 
-CREATE TABLE IF NOT EXISTS {{env}}_tasty_bytes.raw_pos.country
+-- todo: complete table build
+CREATE TABLE {{env}}_tasty_bytes.raw_pos.country
 (
    country_id NUMBER(18,0),
    country VARCHAR(16777216),
@@ -291,13 +292,19 @@ raw zone table load
 USE WAREHOUSE demo_build_wh;
 
 
--- Map the seven source fields to the six target columns, skipping city_id ($5).
-COPY INTO {{env}}_tasty_bytes.raw_pos.country
-    (country_id, country, iso_currency, iso_country, city, city_population)
-FROM (
-    SELECT $1, $2, $3, $4, $6, $7
-    FROM @{{env}}_tasty_bytes.public.s3load/raw_pos/country/
-);
+-- country table load
+-- COPY INTO {{env}}_tasty_bytes.raw_pos.country
+-- (
+--    country_id,
+--    country,
+--    iso_currency,
+--    iso_country,
+--    city_id,
+--    city,
+--    city_population
+-- )
+-- FROM @{{env}}_tasty_bytes.public.s3load/raw_pos/country/;
+
 
 -- franchise table load
 COPY INTO {{env}}_tasty_bytes.raw_pos.franchise
